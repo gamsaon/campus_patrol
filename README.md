@@ -45,7 +45,7 @@ ZIP으로 받았다면 압축을 풀고 package.xml이 있는 폴더를 `ros2_ws
 cd ~/avsim-assignment
 source /opt/ros/humble/setup.bash
 source ros2_ws/install/setup.bash
-./scripts/run-sim.sh --seed 103 --result /tmp/campus-103.json
+./scripts/run-sim.sh --seed 104 --result /tmp/campus-104.json
 ```
 
 **터미널 2에서 출발 지점에 차가 정차해 있을 때 시작합니다.**
@@ -59,7 +59,7 @@ ros2 launch campus_patrol drive.launch.py gui:=true
 
 Unity와 [실시간 관제](http://127.0.0.1:8770/live)를 나란히 보세요. 전방·좌·우 영상, 경계 후보와 깊이 확인 결과, 검출 상자, 휠 오도메트리와 보정 위치, 주행 제어 상태를 표시합니다. [접수 이력](http://127.0.0.1:8770/)에서 라바콘, 보행자 위험, 앞차 급정거 의심을 확인하고 처리 상태를 바꿀 수 있습니다. 브라우저가 열리지 않거나 기본 포트가 사용 중이면 터미널의 Live dashboard 주소를 확인하세요.
 
-종료할 때 터미널 2에서 Ctrl+C를 누르고 Unity를 종료하세요. 주행 중 리셋하면 위치 추정이 끊깁니다. 새 판마다 주행 노드를 다시 시작하세요. 수동 시연 결과는 Unity 종료 후 공식 폴더에서 `/usr/bin/python3 scripts/scenario_average.py /tmp/campus-103.json`으로 확인합니다.
+종료할 때 터미널 2에서 Ctrl+C를 누르고 Unity를 종료하세요. 주행 중 리셋하면 위치 추정이 끊깁니다. 새 판마다 주행 노드를 다시 시작하세요. 수동 시연 결과는 Unity 종료 후 공식 폴더에서 `/usr/bin/python3 scripts/scenario_average.py /tmp/campus-104.json`으로 확인합니다.
 
 ## 3. 공식 채점 스크립트로 점검하기
 
@@ -69,10 +69,21 @@ Unity와 [실시간 관제](http://127.0.0.1:8770/live)를 나란히 보세요. 
 cd ~/avsim-assignment
 source /opt/ros/humble/setup.bash
 source ros2_ws/install/setup.bash
-./scripts/grade.sh --launch "ros2 launch campus_patrol drive.launch.py gui:=false" 103
+./scripts/grade.sh --launch "ros2 launch campus_patrol drive.launch.py gui:=false" 104
 ```
 
 여러 판은 마지막에 시드를 공백으로 구분해 추가합니다. 창을 끄면 화면 인코딩과 경고음도 꺼집니다. 주행과 사건 기록은 유지됩니다. 원래의 Unity 점수는 공식 채점 출력에서 확인하세요. 주행기 내부의 종점 도달 기록과 공식 완주 판정은 다를 수 있습니다.
+
+### 공개본의 실행 확인 결과
+
+GitHub에서 패키지를 다시 받아 Ubuntu 22.04·ROS 2 Humble 컨테이너에서 AvSim v2.3 공식 채점기로 시험했습니다. 주행에 사용한 소스와 모델은 [f97f616](https://github.com/gamsaon/campus_patrol/tree/f97f6168438b972bed4cfa89355aaaa7554d4aa8)과 같습니다. 설치 후 먼저 실행할 예시는 104입니다. 아래는 해당 PC에서의 관측 결과이며 동일한 시드에서도 실행 시점과 센서 처리에 따라 결과가 달라질 수 있습니다.
+
+| 시드 | 시험 횟수 | 공식 판정과 관측 |
+|---|---:|---|
+| 104 | 1 | 완주 60점, 732.69초. 신호 위반 1회, 불필요 정차 4회 |
+| 103 | 2 | 두 번 모두 미완주 0점. 내부 경로 2,642.4 m와 2,125.5 m에서 영상 위치 보정이 끊겨 주행기 정지 후 시험자가 Unity 종료 |
+
+위치 보정 없이 휠 이동이 14 m를 넘으면 제어기가 정차하고 `lost_visual_match`를 기록합니다. 순찰 경로 끝까지 도착했는지는 공식 결과의 `completed`로 확인하세요.
 
 ### 설치 문제 빠르게 확인하기
 
