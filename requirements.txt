@@ -1,0 +1,6 @@
+# Vision workers only, CPython 3.10. Select the PyTorch wheel index via install.sh.
+numpy==1.26.4
+scipy==1.15.3
+opencv-python-headless==4.11.0.86
+ultralytics-opencv-headless==8.4.222
+PyYAML==6.0.3

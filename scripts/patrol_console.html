@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>캠퍼스 순찰 관제 · AvSim</title>
+<style>
+:root{
+  font:15px/1.45 "Pretendard","Noto Sans CJK KR","Malgun Gothic",sans-serif;
+  color:#112e40;background:#eef3f5;font-variant-numeric:tabular-nums;word-break:keep-all;
+  --teal:#006f68;--muted:#536c7b;--line:#d9e4e8;--navy:#102d40;
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd{margin:0}
+body{height:100dvh;min-height:734px;display:flex;flex-direction:column}
+button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid var(--line);border-radius:7px;padding:7px 11px}
+button:enabled:hover,select:hover{border-color:var(--teal);background:#edf9f7}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid #2586dd;outline-offset:2px}
+header,.row,.title,.key,.brand,.connection,.labels{display:flex;align-items:center;gap:10px}
+header{background:var(--navy);color:white;min-height:62px;justify-content:space-between;padding:10px 2vw;gap:6px;flex-wrap:wrap}
+.brand{gap:19px}
+#watchLive{font-size:14px;font-weight:700;color:#8cf6e5;text-decoration:none;border:1px solid #4a888d;padding:6px 12px;border-radius:7px}
+#watchLive:hover{background:#164550}
+.brand strong{color:#7de4d6;padding-left:12px;border-left:5px solid;font:bold 22px/27px Arial;letter-spacing:.045em}
+h1{font-size:20px;letter-spacing:-.03em}
+.connection{font-size:13px;color:#d4e8f2}
+#demo{font-weight:bold;color:#ffe0ac;background:#573812;padding:4px 9px;border-radius:6px}
+#sync::before{display:inline-block;content:"";height:8px;width:8px;border-radius:50%;background:#a2bbcc;margin-right:7px}
+#sync.ok::before{background:#38ddc0}#sync.error::before{background:#ff996d}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(432px,36%,558px);grid-template-rows:auto 1fr;gap:14px;padding:14px 2vw}
+section,aside,.filters{background:white;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 4px #102d4005;min-width:0;min-height:0}
+section,aside{display:flex;flex-direction:column;overflow:hidden}
+.filters{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:11px 16px;flex-wrap:wrap}
+.filters label{font-size:14px;font-weight:bold;display:flex;align-items:center;gap:9px;min-width:0}
+.filters select{font-size:14px;font-weight:normal;min-width:0;max-width:100%;background-color:#f8fbfc;text-overflow:ellipsis}
+.filters label:first-child{flex:1 1 280px}
+#runFilter{flex:1;max-width:535px}
+#skipNotice{color:#ffc884}
+.title{min-height:54px;padding:12px 17px;justify-content:space-between;border-bottom:1px solid var(--line)}
+h2{font-size:17px;letter-spacing:-.025em;white-space:nowrap}
+h3{font-size:16px}
+small,.muted,dt{font-size:13px;color:var(--muted)}
+#trial{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:71%}
+#runSummary{background:#f4f9fa;border-bottom:1px solid var(--line);padding:9px 16px;line-height:1.7;font-size:13px;overflow-wrap:anywhere}
+#runSummary strong{margin-right:10px;color:var(--teal)}
+#coverage{color:var(--muted)}
+#map{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none;isolation:isolate;
+  background-color:#f5f9f9;background-image:linear-gradient(#dee8eb 1px,transparent 1px),linear-gradient(90deg,#dee8eb 1px,transparent 1px);background-size:50px 50px}
+#map:active{cursor:grabbing}
+#road{position:absolute;pointer-events:none;opacity:.78;mix-blend-mode:multiply}
+#layer{cursor:pointer}#layer input{accent-color:var(--teal);vertical-align:middle;margin:0 5px 1px 0}
+#trace{display:block;width:100%;height:100%;position:absolute;inset:0}
+#path{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#mapMessage{position:absolute;inset:42% 8% auto;text-align:center;color:var(--muted);background:#f5f9f9ec;padding:10px;border-radius:8px}
+#controls{position:absolute;right:13px;top:13px;display:grid;gap:5px;z-index:5}
+#controls button{font-weight:bold;font-size:21px;line-height:1;width:37px;height:37px;padding:0;box-shadow:0 1px 5px #0e2d4012}
+#controls svg{vertical-align:middle}
+#scale{position:absolute;bottom:12px;left:14px;border:solid #466372;border-width:0 2px 2px;font-size:12px;color:#334e5d;text-align:center;background:#f5f9f9d9;pointer-events:none}
+#gate,.marker{position:absolute;transform:translate(-50%,-50%);white-space:nowrap}
+#gate{background:var(--navy);width:13px;height:13px;border:2px solid white;border-radius:50%;pointer-events:none}
+#gate span{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:bold;text-shadow:0 1px 3px white}
+[data-state="0"]{--ink:#97410a;--soft:#ffecd6;--pin:#e36a14}
+[data-state="1"]{--ink:#22578e;--soft:#e7f0ff;--pin:#3771bb}
+[data-state="2"]{--ink:#03665a;--soft:#dbf5ec;--pin:#078579}
+[data-state="3"]{--ink:#4e6070;--soft:#edf0f3;--pin:#70818d}
+.marker{background:transparent;border:none;padding:4px;border-radius:50%;z-index:1}
+.marker i{display:block;width:18px;height:18px;border:3px solid white;border-radius:50%;background:var(--pin);box-shadow:0 1px 4px #112e4055}
+.marker span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:bold 12px/20px Arial;border:1px solid var(--line);border-radius:5px;padding:0 5px;background:white}
+.marker[aria-pressed=true],.marker:focus,.marker:hover{z-index:3}
+.marker[aria-pressed=true] i{box-shadow:0 0 0 3px var(--pin),0 0 0 9px var(--soft)}
+.marker[aria-pressed=true] span{background:var(--navy);color:white;bottom:125%}
+.key{flex-wrap:wrap;padding:13px 17px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);gap:13px}
+.key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pin);margin-right:6px}
+.key .route::before{background:#007b73;width:20px;height:4px;vertical-align:middle}
+.marker[data-kind="pedestrian"] i{border-radius:4px;transform:rotate(45deg)}
+.marker[data-kind="lead_brake"] i{border-radius:2px}
+#markers.dense .marker:not(:hover):not(:focus):not([aria-pressed=true]) span{display:none}
+#count{color:var(--teal);margin-left:8px}
+#list{overflow:auto;flex:1 1 0;min-height:76px;overscroll-behavior:contain}
+.item{border:none;border-bottom:1px solid #e6edef;border-radius:0;padding:11px 16px;width:100%;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.item[aria-pressed=true]{background:#e9f7f5;box-shadow:inset 4px 0 var(--teal)}
+.item:focus-visible{outline-offset:-3px}
+.item b{font-size:15px}.item b,.item small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.item small:last-child{text-align:right}
+.badge{font-weight:bold;font-size:12px;display:inline-block;padding:3px 8px;background:var(--soft);color:var(--ink);border-radius:5px;justify-self:end;white-space:nowrap}
+#empty{margin:auto;text-align:center;padding:28px 15px;color:var(--muted);font-size:14px}
+#detail{border-top:1px solid #c5d6dd;padding:13px 16px 6px}
+#detail .row{justify-content:space-between}
+#origin{margin:3px 0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#evidence{display:grid;grid-template-columns:49% minmax(0,1fr);gap:14px;align-items:center}
+#openPhoto{display:grid;place-items:center;padding:0;overflow:hidden;position:relative;background:#122b39;width:100%;aspect-ratio:4/3;border-color:transparent;color:white;opacity:1}
+#openPhoto:disabled{background:#eef3f5;color:var(--muted);border:1px dashed #b7cbd2}
+#openPhoto:enabled{cursor:zoom-in}
+#openPhoto[hidden],#brakeSpeeds[hidden]{display:none}
+#brakeSpeeds{background:#f4f9fa;padding:12px;border:1px solid var(--line);border-radius:7px}
+#brakeSpeeds dl{grid-template-columns:1fr;gap:8px;margin-top:6px}
+#brakeSpeeds div{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:0 5px}
+#brakeSpeeds dd{color:var(--teal);white-space:nowrap}
+#photo{width:100%;height:100%;object-fit:contain;position:absolute}
+#photoMessage{font-size:13px}
+#openPhoto:enabled #photoMessage{background:#0c2538d9;font-size:12px;position:absolute;bottom:5px;right:5px;border-radius:5px;padding:3px 7px}
+dialog{width:min(92vw,860px);border:none;padding:14px;border-radius:14px;color:inherit}
+dialog::backdrop{background:#061f30a8}
+dialog .row{justify-content:space-between;gap:18px;margin-bottom:10px}
+#closePhoto{flex:none}
+#largePhoto{max-height:72vh;width:100%;display:block;object-fit:contain;background:#122b39;border-radius:8px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+dd{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.wide{grid-column:1/-1}
+#times{margin:9px 0;font-size:13px}
+#times div{display:flex;flex-wrap:wrap;gap:0 6px;align-items:baseline}
+#times dd{font-size:13px}
+#editor{padding-top:10px;border-top:1px solid var(--line)}
+#editor select{flex:1;min-width:0}
+#save{background:var(--teal);color:white;border-color:var(--teal);font-weight:bold}
+#save:enabled:hover{background:#005e58}
+#feedback{min-height:20px;font-size:13px;margin-top:5px;color:var(--teal)}
+#feedback.error{color:#9c360c}
+.note{background:#f7fafb;border-top:1px solid var(--line);padding:9px 16px;font-size:13px;color:var(--muted)}
+@media(min-width:901px) and (max-height:800px){
+  header{min-height:52px}main{gap:10px;padding:10px 1.5vw}
+  .filters{padding:8px 13px}.title{min-height:46px;padding:9px 15px}
+  #detail,.item{padding:9px 14px}#detail{padding-bottom:3px}
+  #evidence{grid-template-columns:44% 1fr}#openPhoto{max-height:143px}
+  #origin{margin:2px 0 7px}#times{margin:6px 0}
+}
+@media(max-width:1050px){
+  .filters label{font-size:13px;gap:6px}.filters{padding:10px;gap:8px}
+  #trial{max-width:62%}
+}
+@media(max-width:900px){
+  body{height:auto;min-height:100dvh}
+  main{display:flex;flex-direction:column;gap:12px;padding:12px;min-height:0}
+  header{padding:12px 16px}.brand{gap:12px}.brand strong{font-size:18px}h1{font-size:17px}
+  .connection{flex-wrap:wrap;gap:6px 10px}
+  .filters label:first-child{flex-basis:100%}#runFilter{max-width:none}
+  .filters label{flex:auto}.filters select{flex:1}
+  #map{min-height:clamp(294px,42vh,520px)}.key{gap:7px 13px;font-size:12px;padding:10px 13px}
+  #list{flex:auto;min-height:0;max-height:220px}.title{padding:11px 15px;min-height:50px}h2{font-size:16px}
+}
+@media(min-width:901px){#filter{width:124px}#kindFilter{width:164px}}
+@media(max-width:480px){
+  main{padding:8px;gap:8px}.item,#detail{padding:10px 12px}
+  .filters label:not(:first-child){flex:1 1 0}.filters select{padding:8px 4px;font-size:13px}
+  #evidence{gap:10px;grid-template-columns:45% minmax(0,1fr)}
+  #times div{display:block}#times dd{font-size:13px}
+  #editor{font-size:14px;gap:6px}#editor button,#editor select{padding:8px}
+  .connection{font-size:12px}#trial{max-width:55%}
+  .item b,h3{font-size:14px}.item small,dt{font-size:12px}dd{font-size:13px}
+  dl{gap:5px 7px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><strong>ERICA</strong><h1>캠퍼스 순찰 관제</h1></div>
+  <div class="connection"><a id="watchLive" hidden href="/live">실시간 주행 ↗</a><span id="skipNotice" hidden></span><span id="demo" hidden>시연 데이터</span><span>AvSim · WS5</span><span id="sync">연결 중</span></div>
+</header>
+<main>
+  <div class="filters" role="group" aria-label="순찰 기록 필터">
+    <label>순찰 회차<select id="runFilter"><option value="">전체 회차</option></select></label>
+    <label>종류<select id="kindFilter">
+      <option value="">전체 종류</option>
+      <option value="cone">라바콘</option>
+      <option value="lead_brake">앞차 급정거 의심</option>
+      <option value="pedestrian">보행자 전체</option>
+      <option value="sudden">돌발 보행자</option>
+      <option value="possible_jaywalk">무단횡단 의심</option>
+      <option value="crosswalk">횡단보도 위험</option>
+      <option value="unknown">횡단 위치 미확인</option>
+    </select></label>
+    <label>처리 상태<select id="filter"><option value="">전체 상태</option></select></label>
+  </div>
+  <section aria-label="캠퍼스 순찰 경로">
+    <div class="title"><h2>순찰 경로</h2><span id="trial" class="muted"></span></div>
+    <div id="runSummary" hidden>
+      <strong id="runLabel"></strong><span id="runState"></span>
+      <div id="coverage"></div>
+    </div>
+    <div id="map" aria-label="정문 기준 순찰 경로와 사건 위치">
+      <img id="road" alt="" hidden>
+      <svg id="trace" aria-hidden="true">
+        <defs><path id="path"/></defs>
+        <use href="#path" stroke="#bed8da" stroke-width="10"/>
+        <use href="#path" stroke="white" stroke-width="7"/>
+        <use href="#path" stroke="#007b73" stroke-width="4"/>
+      </svg>
+      <div id="gate" hidden><span>정문</span></div>
+      <div id="markers"></div>
+      <div id="controls">
+        <button id="plus" aria-label="확대" title="확대">+</button>
+        <button id="minus" aria-label="축소" title="축소">−</button>
+        <button id="fit" aria-label="전체 경로" title="전체 경로">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3V8M12 3H17V8M3 12V17H8M12 17H17V12"/></svg>
+        </button>
+      </div>
+      <div id="scale" hidden></div>
+      <div id="mapMessage">경로를 불러오는 중입니다.</div>
+    </div>
+    <div class="key"><span class="route">순찰 경로</span><label id="layer" hidden><input type="checkbox" id="showRoad" checked>도로 경계</label><span data-state="0">접수</span><span data-state="1">현장 확인</span><span data-state="2">조치 완료</span><span data-state="3">오탐</span></div>
+  </section>
+  <aside aria-label="순찰 사건 이력">
+    <div class="title">
+      <h2>사건 이력<span id="count"></span></h2>
+      <span class="muted" id="pending"></span>
+    </div>
+    <div id="list"></div>
+    <div id="detail" hidden>
+      <div class="row"><h3 id="chosen"></h3><span id="badge" class="badge"></span></div>
+      <div class="muted" id="origin"></div>
+      <div id="evidence">
+        <button id="openPhoto" disabled>
+          <img id="photo" alt="순찰 사건 현장" hidden>
+          <span id="photoMessage">저장된 사진 없음</span>
+        </button>
+        <div id="brakeSpeeds" hidden>
+          <b>앞차 추정 속도</b>
+          <dl>
+            <div><dt>감속 전</dt><dd id="speedBefore"></dd></div>
+            <div><dt>감속 후</dt><dd id="speedAfter"></dd></div>
+          </dl>
+        </div>
+        <dl>
+          <div class="wide"><dt>발견 구간</dt><dd id="segment"></dd></div>
+          <div><dt>정문부터</dt><dd id="station"></dd></div>
+          <div><dt>관측</dt><dd id="hits"></dd></div>
+          <div class="wide"><dt>추정 좌표 (X, Y)</dt><dd id="xy"></dd></div>
+          <div class="wide"><dt id="metric"></dt><dd id="confidence"></dd></div>
+        </dl>
+      </div>
+      <dl id="times">
+        <div><dt id="firstLabel">최초 감지</dt><dd id="first"></dd></div>
+        <div><dt>최근 감지</dt><dd id="last"></dd></div>
+      </dl>
+      <div class="row" id="editor">
+        <label for="status">처리 상태</label>
+        <select id="status"></select><button id="save" disabled>상태 저장</button>
+      </div>
+      <div id="feedback" role="status"></div>
+    </div>
+    <p class="note">기록된 사건을 확인한 뒤 처리 상태를 저장하세요.</p>
+  </aside>
+</main>
+<dialog id="photoDialog" aria-labelledby="photoTitle">
+  <div class="row"><b id="photoTitle"></b><button id="closePhoto">닫기</button></div>
+  <img id="largePhoto" alt="순찰 사건 현장 확대">
+</dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const states = ["접수", "현장 확인", "조치 완료", "오탐"];
+for (const s of states) {
+  $("filter").add(new Option(s,s));
+  $("status").add(new Option(s,s));
+}
+const metres = n => Number.isFinite(n) ? n.toLocaleString("ko-KR", {minimumFractionDigits:1,maximumFractionDigits:1})+" m" : "—";
+const kmh = mps => Number.isFinite(mps) ? (mps*3.6).toFixed(1)+" km/h" : "—";
+function localTime(value, withDay=false) {
+  const t = new Date(value);
+  if (value==null || !Number.isFinite(t.getTime())) return "—";
+  const clock = t.toTimeString().slice(0,8);
+  return withDay ? (t.getMonth()+1)+"/"+t.getDate()+" "+clock : clock;
+}
+const map = $("map");
+let bounds, grid, zoom=1, panX=0, panY=0, drag=null, active=null, incidents=[];
+let busy=false, sequence=0, runs=[], byRun=new Map();
+const rows = new Map(), drafts = new Map();
+const selected = () => incidents.find(e => e.key===active);
+const located = e => Number.isFinite(e.x_m) && Number.isFinite(e.y_m);
+const seed = r => r.seed==null?"ROS 2":"시드 "+r.seed;
+const label = r => r ? r.number+"회차 · "+localTime(r.started_at,true)+" · "+seed(r) : "회차 미기록";
+const ref = e => (byRun.get(e.run)?.number??"–")+"회차 · "+e.id;
+const contexts = {possible_jaywalk:"무단횡단 의심",crosswalk:"횡단보도 위험",unknown:"보행자 위험"};
+const eventName = e => e.kind==="cone" ? "라바콘" :
+    e.kind==="lead_brake" ? "앞차 급정거 의심" :
+    e.sudden ? "돌발 보행자" : contexts[e.context] || "보행자 위험";
+
+function visible() {
+  const run=$("runFilter").value, kind=$("kindFilter").value, state=$("filter").value;
+  return incidents.filter(e=>(!run || e.run===run) && (!state || e.status===state) &&
+    (!kind || e.kind===kind || (e.kind==="pedestrian" &&
+      ((kind==="sudden" && e.sudden) || kind===e.context))));
+}
+
+function updateRuns(data) {
+  runs=data.runs.map((r,i)=>({...r,number:data.runs.length-i}));
+  byRun=new Map(runs.map(r=>[r.id,r]));
+  const list=$("runFilter"), previous=list.value;
+  const all="전체 회차 · "+runs.length+"회 · 누적 기록 "+incidents.length+"건";
+  if (list.options[0].text!==all) list.options[0].text=all;
+  runs.forEach((r,i)=>{
+    const text=label(r)+" · "+r.state+" · 기록 "+r.count+"건";
+    const option=list.options[i+1];
+    if (!option) list.add(new Option(text,r.id));
+    else if (option.value!==r.id || option.text!==text) {
+      option.value=r.id;
+      option.text=text;
+    }
+  });
+  list.length=runs.length+1;
+  list.value=byRun.has(previous)?previous:"";
+  $("skipNotice").textContent=data.skipped ? "제외된 기록 "+data.skipped+"건" : "";
+  $("skipNotice").hidden=!data.skipped;
+}
+
+function runInfo() {
+  const chosen=byRun.get($("runFilter").value), r=chosen || runs[0];
+  $("trial").textContent=chosen ? chosen.number+"회차 · 기록 "+chosen.count+"건" :
+    "전체 "+runs.length+"회 · 누적 "+incidents.length+"건";
+  $("trial").title=chosen?.id || "모든 회차의 사건 기록";
+  $("runSummary").hidden=!r;
+  if (!r) return;
+  $("runLabel").textContent=(chosen?"":"최신 ")+label(r);
+  $("runLabel").title=r.id;
+  $("runState").textContent=[r.state,Number.isFinite(r.distance_m)?metres(r.distance_m):"",
+    "기록 "+r.count+"건"].filter(Boolean).join(" · ");
+  $("coverage").textContent=[r.coverage,r.summary].filter(Boolean).join("  /  ");
+}
+
+function view() {
+  const w=map.clientWidth, h=map.clientHeight;
+  const scale=Math.max(.01,Math.min((w-104)/bounds.w,(h-110)/bounds.h))*zoom;
+  return {w,h,scale, x:w/2-bounds.x*scale+panX, y:h/2+bounds.y*scale+panY};
+}
+function draw() {
+  if (!bounds) return;
+  const {scale,x,y}=view();
+  $("path").setAttribute("transform","translate("+x+" "+y+") scale("+scale+" "+(-scale)+")");
+  const place=(el,u,v) => { el.style.left=(x+u*scale)+"px"; el.style.top=(y-v*scale)+"px"; };
+  if (grid) {
+    const image=$("road");
+    place(image,grid.left,grid.top);
+    image.style.width=(grid.width*scale)+"px";
+    image.style.height=(grid.height*scale)+"px";
+  }
+  place($("gate"),0,0);
+  for (const e of visible()) if (located(e)) place(rows.get(e.key).marker,e.x_m,e.y_m);
+  const base=10**Math.floor(Math.log10(96/scale));
+  const unit=[5,2,1].find(n=>n*base*scale<=96)*base;
+  $("scale").textContent=unit+" m";
+  $("scale").style.width=unit*scale+"px";
+  map.style.backgroundSize=(unit*scale)+"px "+(unit*scale)+"px";
+  map.style.backgroundPosition=x+"px "+y+"px";
+  $("plus").disabled=zoom>=64;
+  $("minus").disabled=zoom<=1;
+}
+function reset() { zoom=1; panX=panY=0; draw(); }
+function changeZoom(factor,px=0,py=0) {
+  if (!bounds) return;
+  const next=Math.max(1,Math.min(64,zoom*factor));
+  if (next===1) return reset();
+  panX=px+(panX-px)*next/zoom;
+  panY=py+(panY-py)*next/zoom;
+  zoom=next;
+  draw();
+}
+$("fit").onclick=reset;
+$("plus").onclick=()=>changeZoom(1.6);
+$("minus").onclick=()=>changeZoom(1/1.6);
+map.addEventListener("wheel",event=>{
+  event.preventDefault();
+  const r=map.getBoundingClientRect();
+  changeZoom(event.deltaY<0?1.25:.8,event.clientX-r.left-r.width/2,event.clientY-r.top-r.height/2);
+},{passive:false});
+map.onpointerdown=event=>{
+  if (!event.isPrimary || event.button!==0 || event.target.closest("button")) return;
+  map.setPointerCapture(event.pointerId);
+  drag={x:event.clientX-panX,y:event.clientY-panY};
+};
+map.onpointermove=event=>{
+  if (!drag || !map.hasPointerCapture(event.pointerId)) return;
+  panX=event.clientX-drag.x;
+  panY=event.clientY-drag.y;
+  draw();
+};
+map.onlostpointercapture=()=>{drag=null;};
+new ResizeObserver(draw).observe(map);
+
+function inform(message,error=false) {
+  $("feedback").textContent=message;
+  $("feedback").classList.toggle("error",error);
+}
+function updateEditor() {
+  const event=selected();
+  $("status").disabled=busy;
+  $("save").disabled=busy || !event || $("status").value===event.status;
+}
+let photoKey=null;
+function showPhoto(e) {
+  const token=JSON.stringify([e.key,e.photo_url]);
+  if (photoKey===token) return;
+  photoKey=token;
+  const image=$("photo"), msg=$("photoMessage"), open=$("openPhoto");
+  image.hidden=true;
+  image.removeAttribute("src");
+  open.disabled=true;
+  msg.textContent="저장된 사진 없음";
+  if (!e.photo_url) return;
+  let url;
+  try { url=new URL(e.photo_url,location.href); } catch { return; }
+  if (url.origin!==location.origin || url.protocol!==location.protocol) return;
+  msg.textContent="사진 불러오는 중";
+  image.onload=()=>{
+    if (photoKey!==token) return;
+    image.hidden=false;
+    open.disabled=false;
+    msg.textContent="사진 확대";
+  };
+  image.onerror=()=>{
+    if (photoKey!==token) return;
+    msg.textContent="사진 다시 불러오기";
+    open.disabled=false;
+  };
+  image.src=url.href;
+}
+$("openPhoto").onclick=()=>{
+  const e=selected();
+  if (!e) return;
+  if ($("photo").hidden) {
+    photoKey=null;
+    showPhoto(e);
+    return;
+  }
+  $("photoTitle").textContent=ref(e)+" · "+eventName(e)+" · "+localTime(e.first_seen,true);
+  $("largePhoto").src=$("photo").src;
+  $("photoDialog").showModal();
+};
+$("closePhoto").onclick=()=>$("photoDialog").close();
+$("photoDialog").onclose=()=>$("largePhoto").removeAttribute("src");
+
+function details() {
+  const e=selected();
+  $("detail").hidden=!e;
+  if (!e) return;
+  const run=byRun.get(e.run);
+  const context=e.kind==="pedestrian" && e.sudden && e.context!=="unknown" ? contexts[e.context] : "";
+  $("chosen").textContent=[eventName(e),context,e.id].filter(Boolean).join(" · ");
+  $("origin").textContent=label(run)+(run?" · "+run.state:"");
+  $("origin").title=e.run;
+  $("badge").textContent=e.status;
+  $("badge").dataset.state=states.indexOf(e.status);
+  $("segment").textContent=e.segment || "구간 미확인";
+  $("station").textContent=metres(e.station_m);
+  $("xy").textContent=located(e)?e.x_m.toFixed(1)+", "+e.y_m.toFixed(1)+" m":"위치 미확인";
+  $("first").textContent=localTime(e.first_seen,true);
+  $("last").textContent=localTime(e.last_seen,true);
+  $("hits").textContent=e.hits+"회";
+  const person=e.kind==="pedestrian", brake=e.kind==="lead_brake";
+  $("firstLabel").textContent=brake?"급정거 의심":"최초 감지";
+  $("metric").textContent=brake?"앞차 정지 중 최소 간격":person?"경로상 간격":"최고 검출 신뢰도";
+  $("confidence").textContent=brake || person?metres(e.gap_m):
+      Number.isFinite(e.confidence)?Math.round(e.confidence*100)+"%":"—";
+  $("openPhoto").hidden=brake;
+  $("brakeSpeeds").hidden=!brake;
+  if (brake) {
+    $("speedBefore").textContent=kmh(e.speed_before_mps);
+    $("speedAfter").textContent=kmh(e.speed_after_mps);
+  }
+  showPhoto(e);
+  $("status").value=drafts.get(e.key) || e.status;
+  updateEditor();
+}
+function choose(id) {
+  if (active!==id) {
+    active=id;
+    inform("");
+  }
+  for (const [key,{item,marker}] of rows) {
+    item.setAttribute("aria-pressed",key===active);
+    marker.setAttribute("aria-pressed",key===active);
+  }
+  details();
+}
+function focusEvent(id,fromMap) {
+  // Repeated clicks cycle through runs at the same location.
+  if (fromMap && active===id && bounds) {
+    const point=selected(), scale=view().scale;
+    const nearby=visible().filter(e=>located(e) &&
+      Math.hypot(e.x_m-point.x_m,e.y_m-point.y_m)*scale<16);
+    if (nearby.length>1) id=nearby[(nearby.findIndex(e=>e.key===id)+1)%nearby.length].key;
+  }
+  choose(id);
+  const e=selected();
+  if (fromMap) {
+    rows.get(id).item.scrollIntoView({block:"nearest"});
+  } else if (bounds && located(e)) {
+    const {w,h,scale,x,y}=view(), u=x+scale*e.x_m, v=y-scale*e.y_m;
+    if (u<48 || u>w-60 || v<49 || v>h-30) {
+      panX+=w/2-u; panY+=h/2-v;
+      draw();
+    }
+  }
+}
+function child(parent,tag,text="") {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function rowFor(key) {
+  const marker=child($("markers"),"button");
+  marker.className="marker";
+  child(marker,"i");
+  const code=child(marker,"span");
+  marker.onclick=()=>focusEvent(key,true);
+  const item=document.createElement("button");
+  item.className="item";
+  item.onclick=()=>focusEvent(key,false);
+  const name=child(item,"b"), badge=child(item,"span");
+  badge.className="badge";
+  return {marker,item,name,badge,code,segment:child(item,"small"),time:child(item,"small")};
+}
+function render() {
+  runInfo();
+  const shown=visible();
+  $("count").textContent=(shown.length===incidents.length?"":shown.length+" / ")+incidents.length+"건";
+  $("pending").textContent="접수 "+shown.filter(e=>e.status==="접수").length+"건 · 최근순";
+  $("markers").classList.toggle("dense",shown.length>9);
+  const ids=new Set(shown.map(e=>e.key));
+  for (const [id,{item,marker}] of rows) {
+    if (ids.has(id)) continue;
+    item.remove(); marker.remove(); rows.delete(id);
+  }
+  const list=$("list");
+  if (!shown.length) {
+    if (!$("empty")) child(list,"p").id="empty";
+    $("empty").textContent=incidents.length?"선택한 조건에 해당하는 사건 기록이 없습니다.":
+        "아직 저장된 사건이 없습니다. 새 기록이 생기면 여기에 표시됩니다.";
+  } else {
+    $("empty")?.remove();
+  }
+  shown.forEach((e,i)=>{
+    if (!rows.has(e.key)) rows.set(e.key,rowFor(e.key));
+    const {item,marker,name,badge,code,segment,time}=rows.get(e.key);
+    marker.hidden=!located(e);
+    for (const el of [marker,item]) {
+      el.dataset.state=states.indexOf(e.status);
+      el.dataset.id=e.id;
+      el.dataset.key=e.key;
+      el.dataset.kind=e.kind;
+      el.dataset.run=e.run;
+    }
+    code.textContent=ref(e);
+    marker.title=[ref(e),eventName(e),e.segment,e.status,localTime(e.first_seen,true)].join(" · ");
+    marker.setAttribute("aria-label",marker.title);
+    item.title=marker.title+" · "+e.run;
+    name.textContent=eventName(e)+" · "+ref(e);
+    badge.textContent=e.status;
+    segment.textContent=metres(e.station_m)+" · "+(e.segment || "구간 미확인");
+    time.textContent=localTime(e.last_seen,true);
+    if (item!==list.children[i]) list.insertBefore(item,list.children[i]||null);
+  });
+  choose(ids.has(active)?active:shown[0]?.key);
+  draw();
+}
+// A shared local link can open a particular incident type directly.
+function filterFromLink() {
+  const kind=location.hash.slice(1);
+  if ([...$("kindFilter").options].some(o=>o.value===kind && !o.disabled)) $("kindFilter").value=kind;
+}
+filterFromLink();
+window.addEventListener("hashchange",()=>{filterFromLink();$("kindFilter").onchange();});
+for (const id of ["runFilter","kindFilter","filter"]) {
+  $(id).onchange=()=>{
+    if (id==="kindFilter") {
+      const kind=$("kindFilter").value;
+      history.replaceState(null,"",location.pathname+(kind?"#"+kind:""));
+    }
+    render();
+    $("list").scrollTop=0;
+    if (active) focusEvent(active,false);
+  };
+}
+$("status").onchange=()=>{
+  if ($("status").value!==selected()?.status) drafts.set(active,$("status").value);
+  else drafts.delete(active);
+  inform("");
+  updateEditor();
+};
+
+async function request(path,options={}) {
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  try {
+    const response=await fetch(path,{...options,cache:"no-store",signal:controller.signal});
+    if (!response.ok) throw new Error(response.status);
+    return options.method==="POST"?null:await response.json();
+  } finally { clearTimeout(timeout); }
+}
+async function route() {
+  try {
+    const data=await request("/route.json"), points=data.points;
+    grid=data.grid;
+    if (grid) {
+      $("road").onload=()=>{ $("layer").hidden=false; $("road").hidden=!$("showRoad").checked; };
+      $("showRoad").onchange=()=>{ $("road").hidden=!$("showRoad").checked; };
+      $("road").src="/road.png";
+    }
+    if (!points.length) throw new Error("Empty route");
+    let left=0,right=0,bottom=0,top=0;
+    for (const [x,y] of points) {
+      left=Math.min(left,x); right=Math.max(right,x);
+      bottom=Math.min(bottom,y); top=Math.max(top,y);
+    }
+    bounds={x:(left+right)/2,y:(bottom+top)/2,w:Math.max(1,right-left),h:Math.max(1,top-bottom)};
+    $("path").setAttribute("d","M"+points.map(p=>p.join(" ")).join("L"));
+    $("gate").hidden=$("scale").hidden=false;
+    $("mapMessage").hidden=true;
+    draw();
+  } catch {
+    $("mapMessage").textContent="경로를 불러오지 못했습니다. 다시 연결 중입니다.";
+    setTimeout(route,5000);
+  }
+}
+async function refresh() {
+  const ticket=++sequence;
+  try {
+    const data=await request("/events.json");
+    if (sequence!==ticket) return;
+    $("demo").hidden=!data.demo;
+    $("skipNotice").title="불러오지 못한 기록은 집계에서 제외됩니다.";
+    incidents=data.events.sort((a,b)=>Date.parse(b.last_seen)-Date.parse(a.last_seen) ||
+      Date.parse(b.first_seen)-Date.parse(a.first_seen));
+    updateRuns(data);
+    render();
+    $("sync").className="ok";
+    $("sync").textContent=localTime(Date.now())+" 갱신";
+  } catch {
+    if (sequence!==ticket) return;
+    $("sync").className="error";
+    $("sync").textContent="갱신 실패 · 재연결 중";
+  }
+}
+$("save").onclick=async()=>{
+  const event=selected(), status=$("status").value;
+  if (!event || busy) return;
+  const {key,run,id}=event;
+  busy=true;
+  sequence++;
+  updateEditor();
+  inform("저장 중…");
+  try {
+    await request("/status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run,id,status})});
+    drafts.delete(key);
+    event.status=status;
+    if (key===active) {
+      if ($("filter").value && $("filter").value!==status) $("filter").value="";
+      inform(ref(event)+" 처리 상태를 저장했습니다.");
+    }
+    render();
+    await refresh();
+  } catch {
+    if (key===active) inform("저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.",true);
+  } finally {
+    busy=false;
+    updateEditor();
+  }
+};
+
+route();
+async function poll() {
+  if (!busy) await refresh();
+  setTimeout(poll,2000);
+}
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>실시간 주행 · 캠퍼스 순찰 관제</title>
+<style>
+:root{
+  --navy:#102d40;--text:#112e40;--muted:#536c7b;--teal:#007066;--line:#d5e1e6;
+  --space:clamp(10px,1.65vh,20px);--pad:clamp(14px,1.75vw,34px);
+  font:clamp(14px,1.05vw,18px)/1.45 Pretendard,"Noto Sans CJK KR","Malgun Gothic",sans-serif;
+  color:var(--text);background:#edf3f6;word-break:keep-all;font-variant-numeric:tabular-nums
+}
+*{box-sizing:border-box}
+body,h1,h2,p,figure,dl,dd{margin:0}
+body{height:100dvh;min-height:620px;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+button,a{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--line);background:#fff;border-radius:7px;padding:.35em .7em;text-decoration:none}
+button:hover,button[aria-pressed=true],a:hover{border-color:var(--teal);color:#005d57;background:#e2f6f1}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #2789f1;outline-offset:2px}
+header,.brand,.feed,nav,.row,.key,.line,footer,.events,.progressLabel{display:flex;align-items:center;gap:12px}
+header{background:var(--navy);color:white;padding:0 var(--pad);min-height:clamp(52px,7.45vh,76px);justify-content:space-between}
+.brand strong{color:#7de4d6;padding-left:12px;border-left:5px solid;font:bold 1.45rem/1.8rem Arial;letter-spacing:.045em}
+h1{font-size:1.28rem;letter-spacing:-.035em}
+.feed{color:#c2d5df;font-size:.95rem}
+#health{color:#d1e1ec;font-size:1rem;font-weight:bold}
+#health::before{content:"";display:inline-block;width:9px;height:9px;background:currentColor;border-radius:50%;margin-right:8px}
+#health[data-kind=live]{color:#5ce4be}
+#health[data-kind=error]{color:#ffb477}
+nav a,nav button{display:inline-flex;align-items:center;gap:8px;border-color:#507083;color:white;background:#1d4156}
+nav button{padding:.4em}
+svg{display:block;flex:none}
+main{flex:1;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:var(--space);padding:var(--space) var(--pad)}
+.box{border-radius:13px;background:white;border:1px solid var(--line);box-shadow:0 2px 4px #102d4006;min-width:0;min-height:0;overflow:hidden}
+dl{display:grid;grid-template-columns:1.03fr .96fr .9fr 1.28fr 1.03fr 1.68fr;align-items:center;padding:clamp(8px,1.5vh,18px) 0}
+dl>div{padding:0 1.45vw;min-width:0;border-left:1px solid var(--line)}
+dl>div:first-child{border:0}
+dt,.small,small,.key,.empty{color:var(--muted);font-size:.92rem}
+dd{font-size:clamp(20px,1.74vw,34px);font-weight:650;letter-spacing:-.02em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.5}
+dd span+small,dd b+small{font-size:.94rem;font-weight:500;margin-left:.4em;letter-spacing:0}
+#speed{color:var(--teal);font-size:1.2em;line-height:1.2}
+#mode,#light{font-size:.88em}
+#stateLine{display:flex;align-items:center;gap:9px}
+#lamp{width:.66em;height:.66em;border-radius:50%;background:#b8c6cd;box-shadow:0 0 0 4px #eaf0f2;margin-left:4px;flex:none}
+#lamp[data-color=green]{background:#00a772;box-shadow:0 0 0 4px #ddf6e9}
+#lamp[data-color=yellow]{background:#f3ae18;box-shadow:0 0 0 4px #fff0ce}
+#lamp[data-color=red]{background:#e0473c;box-shadow:0 0 0 4px #fbe4e2}
+.progressLabel{justify-content:space-between;gap:4px;font-size:1.18rem}
+#progress{display:block;height:6px;background:#e5edef;border-radius:4px;overflow:hidden;margin-top:6px}
+#progress i{display:block;background:var(--teal);width:0;height:100%}
+.panels{display:grid;grid-template-columns:minmax(0,1.86fr) minmax(365px,1fr);gap:var(--space);min-height:0;min-width:0}
+.panel{display:flex;flex-direction:column}
+.row{justify-content:space-between;min-height:clamp(42px,6.25vh,62px);padding:0 1.1rem;gap:7px;border-bottom:1px solid var(--line)}
+h2{font-size:1.14rem;letter-spacing:-.025em}
+#cameraInfo{color:#536c7b;font-size:.93rem}
+#cameraInfo[data-kind=error]{color:#9e4000}
+.views{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-template-rows:1fr 1fr;gap:3px;background:#2f4656}
+figure{position:relative;min-height:0;background:#0e2231;color:white;overflow:hidden;display:grid;place-items:center}
+#front{grid-row:1/3}
+figure img{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+figure figcaption{position:absolute;left:10px;bottom:9px;font-size:.9rem;font-weight:600;background:#0d2336cc;padding:4px 9px;border-radius:5px}
+.placeholder{text-align:center;color:#a7c2d2;font-size:.96rem}
+.placeholder svg{margin:0 auto .6em;color:#65899d}
+#front .placeholder{font-size:1.16rem}
+#front .placeholder small{display:block;color:#94b2c4;font-size:.84em;padding-top:6px}
+figure:has(img) .placeholder{display:none}
+.key{min-height:clamp(36px,5.4vh,56px);padding:6px 1rem;font-size:.9rem;gap:1.3em;overflow:hidden}
+.key span,.key label{display:inline-flex;align-items:center;gap:6px}
+.key b{color:var(--text)}
+.key i{width:10px;height:10px;background:var(--color);border-radius:50%;box-shadow:inset 0 0 0 1px #112e4033}
+#mapKey{flex-wrap:wrap;gap:4px 12px}
+#brakeKey i{background:#b53b54;border-radius:1px}
+#peopleCount{margin-left:auto}
+#alert{position:absolute;top:15%;padding:7px 14px;color:#fff;background:#b63e16;border:2px solid white;border-radius:8px;font-size:1.2rem;font-weight:bold;box-shadow:0 4px 16px #0004}
+#map{position:relative;flex:1;min-height:0;background:#f4f8fa;overflow:hidden}
+#track{display:block;position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+#track:active{cursor:grabbing}
+#mapError{position:absolute;top:50%;width:100%;text-align:center;color:#536c7b}
+#zoom{display:grid;gap:5px;position:absolute;top:12px;right:12px}
+#zoom button{display:grid;place-items:center;width:34px;height:34px;padding:0;line-height:1;font-size:20px;box-shadow:0 1px 3px #112e4012}
+#scale{position:absolute;bottom:11px;left:12px;font-size:12px;text-align:center;border:solid #445c69;border-width:0 2px 2px;background:#ffffffd9;pointer-events:none}
+#mapKey{gap:1.2em;border-top:1px solid var(--line)}
+#mapKey i{height:3px;width:16px;box-shadow:none;border-radius:1px}
+#mapKey label{margin-left:auto;cursor:pointer}
+input{margin:0;accent-color:#7152c8}
+#follow{font-size:.9rem;padding:.25em .6em}
+.line{gap:9px}
+footer{padding:0 1.15rem;min-height:clamp(54px,8.4vh,80px);justify-content:space-between}
+.events{min-width:0;overflow:hidden;flex:1;gap:0}
+.events>span{padding:2px 1.25rem;border-left:1px solid var(--line);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+footer h2{font-size:1.02rem}
+#eventCount{color:var(--teal);margin-left:.5em}
+#elapsed{white-space:nowrap;font-weight:600}
+#elapsed small{font-weight:normal;margin-right:10px}
+.eventTime{color:var(--muted);font-size:.9em;margin-right:9px}
+.events b{font-weight:650}
+@media(max-height:700px) and (min-width:1025px){
+ :root{--space:8px}header{min-height:46px}dl{padding:6px 0}.row{min-height:38px}.key{min-height:32px}footer{min-height:44px}
+}
+@media(max-width:1180px){.key{gap:10px;font-size:12px}.feed{gap:9px}.row{padding:0 .8rem}.progressLabel{font-size:1.05rem}dd span+small{font-size:12px}}
+@media(max-width:1024px){
+ body{height:auto;min-height:100dvh}header{flex-wrap:wrap;padding-block:10px;gap:7px}
+ .panels{grid-template-columns:1fr}main{grid-template-rows:auto auto auto}
+ .views{aspect-ratio:2/1;flex:auto}#map{min-height:400px}
+ dl{grid-template-columns:1fr 1fr 1fr;row-gap:12px}dl>div{padding-inline:1.2rem}dl>div:nth-child(4){border:0}
+ .key{flex-wrap:wrap}.events{flex-wrap:wrap;gap:6px}footer{padding-block:10px}
+}
+@media(max-width:650px){
+ .brand{gap:8px}.brand strong{font-size:16px;padding-left:7px;border-width:3px}h1{font-size:16px}
+ .feed{order:1;width:100%;font-size:12px}nav{gap:6px}nav a{padding:5px 7px;font-size:12px}
+ #fullscreen,nav a svg{display:none}dl{grid-template-columns:1fr 1fr;gap:7px 0}dl>div:nth-child(odd){border:0}dl>div:nth-child(even){border-left:1px solid var(--line)}
+ dl>div{padding-inline:10px}dd{font-size:19px}.progressLabel{font-size:14px}
+ .views{aspect-ratio:auto;grid-template-columns:1fr 1fr;grid-template-rows:auto auto}
+ #front{grid-row:1;grid-column:1/3}figure{aspect-ratio:4/3;width:100%}figure figcaption{font-size:11px;left:5px;bottom:5px}
+ .row{padding-block:6px;flex-wrap:wrap}#cameraInfo{font-size:12px}.key{padding:8px;gap:7px}.key span{gap:3px}
+ #peopleCount{margin-left:0}#map{min-height:340px}footer{flex-wrap:wrap}.events{order:2;flex-basis:100%}.events>span{padding-inline:8px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><strong>ERICA</strong><h1>실시간 순찰</h1></div>
+ <div class="feed"><span id="health" role="status">연결 중</span><span id="seed"></span><span id="age"></span></div>
+ <nav>
+  <a href="/">사건 이력<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></a>
+  <button id="fullscreen" aria-label="전체 화면" title="전체 화면 전환"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button>
+ </nav>
+</header>
+<main>
+ <dl class="box" aria-label="차량 상태">
+  <div><dt>현재 속도</dt><dd><b id="speed">—</b><small>km/h</small></dd></div>
+  <div><dt>목표 속도</dt><dd><span id="command">—</span><small>km/h</small></dd></div>
+  <div><dt>조향각</dt><dd id="steering">—</dd></div>
+  <div><dt>주행 제어</dt><dd><span id="mode">—</span></dd></div>
+  <div><dt>신호등</dt><dd id="stateLine"><i id="lamp"></i><span id="light">—</span></dd></div>
+  <div><dt>경로 진행 거리</dt><dd class="progressLabel"><span id="distance">—</span><small id="total"></small></dd><dd id="progress"><i></i></dd></div>
+ </dl>
+ <div class="panels">
+  <section class="panel box">
+   <div class="row"><h2>카메라</h2><span id="cameraInfo" title="표시한 전방 영상의 초당 프레임 수와 수신 후 경과 시간입니다.">영상 대기</span></div>
+   <div class="views">
+    <figure id="front">
+     <div class="placeholder"><svg width="48" height="40" viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="7" width="30" height="26" rx="5"/><path d="M32 16 45 9v22l-13-7z"/></svg><span id="frontState">전방 영상 대기</span><small id="hint">순찰을 시작하면 영상과 위치가 연결됩니다.</small></div>
+     <figcaption>전방 · 도로 인식</figcaption><div id="alert" role="alert" hidden></div>
+    </figure>
+    <figure id="left"><div class="placeholder">좌측 영상 대기</div><figcaption>좌측</figcaption></figure>
+    <figure id="right"><div class="placeholder">우측 영상 대기</div><figcaption>우측</figcaption></figure>
+   </div>
+   <div class="key">
+    <span><i style="--color:#00cfed"></i>연석 후보</span>
+    <span><i style="--color:#f88a19"></i>검토 중</span>
+    <span><i style="--color:#38d659"></i>깊이 확정 <b id="confirmed">—</b></span>
+    <span><i style="--color:#f4d025"></i>중앙선</span>
+    <span id="peopleCount">보행자 <b id="people">—</b></span>
+   </div>
+  </section>
+  <section class="panel box">
+   <div class="row"><h2>순찰 지도</h2><div class="line"><span class="small" id="position"></span><button id="follow" aria-pressed="false" disabled>차량 따라가기</button></div></div>
+   <div id="map">
+    <canvas id="track" aria-label="계획 경로와 추정 위치, 주행 궤적, 휠 오돔"></canvas>
+    <div id="mapError">지도 불러오는 중</div>
+    <div id="zoom">
+     <button id="plus" title="확대" aria-label="확대">+</button>
+     <button id="minus" title="축소" aria-label="축소">−</button>
+     <button id="reset" title="경로 전체 보기" aria-label="경로 전체 보기"><svg width="17" height="17" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M2 7V2h5m4 0h5v5m0 4v5h-5m-4 0H2v-5"/></svg></button>
+    </div>
+    <div id="scale" hidden></div>
+   </div>
+   <div class="key" id="mapKey">
+    <span><i style="--color:#899aa8"></i>계획 경로</span><span><i style="--color:#008777"></i>주행 궤적</span>
+    <label><input type="checkbox" checked id="odometry"><i style="--color:#7650bc"></i>휠 오돔</label>
+    <span id="brakeKey" hidden><i></i>앞차 급정거 의심</span>
+   </div>
+  </section>
+ </div>
+ <footer class="box">
+  <h2>이번 순찰 사건<span id="eventCount"></span></h2><div id="events" class="events"><span class="empty">주행을 기다리고 있습니다.</span></div>
+  <span id="elapsed"><small>주행 시간</small><span id="timer">—</span></span>
+ </footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), finite=Number.isFinite;
+const set=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value;};
+const fmt=(v,n=1)=>finite(v)?v.toFixed(n):"—";
+const elapsed=s=>finite(s)?[Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,"0")).join(":"):"—";
+const clock=t=>new Date(t).toLocaleTimeString("ko-KR",{hour12:false});
+let run=null, state="idle", telemetry=null, events=[], eventRead=false;
+let feedAt=-Infinity, startedAt=-Infinity, cameraAt=-Infinity, seq="", frames=[];
+const channels=["front","left","right"];
+const canvas=$("track"), ctx=canvas.getContext("2d");
+let road=new Image(), mapVersion=0;
+let bounds=null, route=null, plan=null, zoom=1, centre=null, following=false, drag=null, dirty=false;
+const maxZoom=64;
+function redraw(){
+ if(dirty)return;
+ dirty=true;
+ requestAnimationFrame(()=>{dirty=false;draw();});
+}
+function view(){
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ const scale=Math.max(.001,Math.min((w-60)/bounds.w,(h-62)/bounds.h))*zoom;
+ const at=following && telemetry ? telemetry : (centre || bounds);
+ return {w,h,scale,x:w/2-at.x*scale,y:h/2+at.y*scale};
+}
+function line(points){
+ const p=new Path2D();
+ for(const [x,y] of points||[])if(finite(x)&&finite(y))p.lineTo(x,y);
+ return p;
+}
+function draw(){
+ if(!bounds)return;
+ const {w,h,scale,x,y}=view(), dpr=Math.min(2,window.devicePixelRatio||1);
+ if(w<=0 || h<=0)return;
+ const pw=Math.round(w*dpr),ph=Math.round(h*dpr);
+ if(canvas.width!==pw || canvas.height!==ph){canvas.width=pw;canvas.height=ph;}
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.clearRect(0,0,w,h);
+ const base=10**Math.floor(Math.log10(82/scale));
+ const size=[5,2,1].find(n=>n*base*scale<=82)*base;
+ set("scale",size+" m");
+ $("scale").style.width=(size*scale)+"px";
+ ctx.lineWidth=1;ctx.strokeStyle="#e1eaef";ctx.beginPath();
+ for(let u=x%(size*scale);u<w;u+=size*scale){ctx.moveTo(u,0);ctx.lineTo(u,h);}
+ for(let v=y%(size*scale);v<h;v+=size*scale){ctx.moveTo(0,v);ctx.lineTo(w,v);}
+ ctx.stroke();
+ const g=route.grid;
+ if(g && road.naturalWidth){
+  ctx.globalAlpha=.84;ctx.globalCompositeOperation="multiply";
+  ctx.drawImage(road,x+g.left*scale,y-g.top*scale,g.width*scale,g.height*scale);
+  ctx.globalCompositeOperation="source-over";ctx.globalAlpha=1;
+ }
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,-scale);ctx.lineCap="round";ctx.lineJoin="round";
+ function trace(path,color,width,dash=[]){
+  ctx.strokeStyle=color;ctx.lineWidth=width/scale;ctx.setLineDash(dash.map(v=>v/scale));ctx.stroke(path);
+ }
+ trace(plan,"#ffffff",5.5);trace(plan,"#8296a7",3.2);
+ if(telemetry){
+  trace(line(telemetry.trail),"#008777",4);
+  if($("odometry").checked)trace(line(telemetry.odom_trail),"#7650bc",2.3,[4,5]);
+ }
+ ctx.restore();
+ function dot(u,v,color,r,square=false){
+  ctx.beginPath();
+  if(square)ctx.rect(u-r,v-r,2*r,2*r);
+  else ctx.arc(u,v,r,0,Math.PI*2);
+  ctx.fillStyle=color;ctx.fill();
+  ctx.strokeStyle="white";ctx.lineWidth=2;ctx.stroke();
+ }
+ const gateX=x+route.points[0][0]*scale,gateY=y-route.points[0][1]*scale;
+ dot(gateX,gateY,"#15344c",5);
+ ctx.font="bold 12px sans-serif";ctx.textAlign="center";ctx.fillStyle="#15344c";
+ ctx.lineWidth=3;ctx.strokeStyle="white";ctx.strokeText("정문",gateX,gateY+26);ctx.fillText("정문",gateX,gateY+26);
+ for(const e of events)if(finite(e.x_m)&&finite(e.y_m)){
+  const brake=e.kind==="lead_brake";
+  dot(x+e.x_m*scale,y-e.y_m*scale,brake?"#b53b54":"#e37b21",6,brake);
+ }
+ if(telemetry){
+  const t=telemetry, u=x+t.x*scale, v=y-t.y*scale;
+  ctx.save();ctx.translate(u,v);ctx.rotate(-t.yaw);
+  const color=t.alert?"#d75612":"#0069c4";
+  ctx.fillStyle=color+"27";ctx.beginPath();ctx.arc(0,0,19,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(14,0);ctx.lineTo(-10,-9);ctx.lineTo(-6,0);ctx.lineTo(-10,9);ctx.closePath();
+  ctx.lineJoin="round";ctx.strokeStyle="white";ctx.lineWidth=4;ctx.stroke();ctx.fill();ctx.restore();
+ }
+ $("plus").disabled=zoom>=maxZoom;$("minus").disabled=zoom<=1;
+}
+function follow(on){
+ following=on;
+ $("follow").setAttribute("aria-pressed",on?"true":"false");
+}
+function reset(){follow(false);centre=null;zoom=1;redraw();}
+function changeZoom(factor,u,v){
+ if(!bounds)return;
+ const a=view(),old=zoom;
+ zoom=Math.max(1,Math.min(maxZoom,zoom*factor));
+ if(zoom===1)return reset();
+ if(!following){
+  u??=a.w/2;v??=a.h/2;
+  centre={x:(u-a.x-(u-a.w/2)*old/zoom)/a.scale,y:(a.y-v+(v-a.h/2)*old/zoom)/a.scale};
+ }
+ redraw();
+}
+let autoFollow=true;
+function followVehicle(){
+ if(!telemetry||!bounds)return;
+ autoFollow=false;
+ follow(true);zoom=1;
+ zoom=Math.min(maxZoom,Math.max(1,5/view().scale));redraw();
+}
+$("follow").onclick=()=>following?reset():followVehicle();
+$("plus").onclick=()=>changeZoom(1.6);
+$("minus").onclick=()=>changeZoom(.625);
+$("reset").onclick=reset;
+$("odometry").onchange=redraw;
+canvas.addEventListener("wheel",e=>{
+ e.preventDefault();
+ changeZoom(e.deltaY<0?1.25:.8,e.offsetX,e.offsetY);
+},{passive:false});
+canvas.onpointerdown=e=>{
+ if(!bounds)return;
+ const a=view();
+ drag={x:e.clientX,y:e.clientY,atX:(a.w/2-a.x)/a.scale,atY:(a.y-a.h/2)/a.scale,scale:a.scale};
+ canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove=e=>{
+ if(!drag||!canvas.hasPointerCapture(e.pointerId))return;
+ follow(false);centre={x:drag.atX-(e.clientX-drag.x)/drag.scale,y:drag.atY+(e.clientY-drag.y)/drag.scale};redraw();
+};
+canvas.onlostpointercapture=()=>{drag=null;};
+new ResizeObserver(redraw).observe(canvas);
+async function request(url,timeout){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+ try{
+  const res=await fetch(url,{cache:"no-store",signal:controller.signal});
+  if(!res.ok)throw new Error(res.status);
+  return await res.json();
+ }finally{clearTimeout(timer);}
+}
+async function loadMap(){
+ const version=++mapVersion;
+ bounds=null;route=null;road=new Image();reset();
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ $("scale").hidden=true;set("total","");$("mapError").hidden=false;
+ try{
+  const r=await request("/live-route.json",5000);
+  if(version!==mapVersion)return;
+  if(!r.points?.length)throw new Error("Empty route");
+  let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+  for(const [x,y] of r.points){
+   left=Math.min(x,left);right=Math.max(x,right);bottom=Math.min(y,bottom);top=Math.max(y,top);
+  }
+  route=r;plan=line(r.points);
+  bounds={x:(left+right)/2,y:(bottom+top)/2,w:Math.max(1,right-left),h:Math.max(1,top-bottom)};
+  if(r.grid){road.onload=redraw;road.src="/live-road.png";}
+  set("total",finite(r.length_m)?"/ "+fmt(r.length_m,0)+" m":"");
+  $("mapError").hidden=true;$("scale").hidden=false;if(autoFollow)followVehicle();redraw();
+ }catch{
+  if(version!==mapVersion)return;
+  set("mapError","지도를 읽을 수 없습니다. 재연결 중입니다.");setTimeout(()=>{if(version===mapVersion)loadMap();},4000);
+ }
+}
+const modes={
+ drive:"경로 추종",decelerate:"감속",finish:"종점 정차",light:"신호 대기",
+ localization_slow:"위치 확인",sensor_hold:"센서 대기",signal_go:"신호 통과",
+ signal_approach:"교차로 접근",signal_green_creep:"서행 출발",signal_unknown:"신호 확인",
+ signal_brake:"신호 제동",signal_settle:"정차 확인",signal_hold:"신호 대기",
+ obstacle_drive:"경로 추종",obstacle_shoulder:"갓길 서행",obstacle_walk:"횡단 주의",
+ obstacle_hold:"장애물 대기",obstacle_brake:"장애물 제동",obstacle_reacquire:"위치 재확인",
+ obstacle_clear:"안전 확인",obstacle_resume:"주행 재개",obstacle_unknown:"장애물 확인",
+ school_zone:"보호구역",school_resume:"보호구역 해제"
+};
+const signals={red:"빨간불",green:"초록불",yellow:"노란불",unknown:"미확인",none:"미확인"};
+const states={idle:"주행 대기",starting:"센서 준비 중",live:"실시간",ended:"주행 종료",stale:"수신 지연",offline:"재연결 중"};
+function incident(e){
+ if(e.kind==="cone")return "라바콘";
+ if(e.kind==="lead_brake")return "앞차 급정거 의심";
+ if(e.sudden)return "돌발 보행자";
+ return ({possible_jaywalk:"무단횡단 의심",crosswalk:"횡단보도 위험"})[e.context]||"보행자 위험";
+}
+function displayEvents(){
+ set("eventCount",eventRead && run?events.length+"건":"");
+ $("brakeKey").hidden=!events.some(e=>e.kind==="lead_brake");
+ const nodes=[];
+ if(!events.length){
+  const node=document.createElement("span");
+  node.className="empty";
+  node.textContent=!run?"주행을 기다리고 있습니다.":eventRead?"기록된 사건이 없습니다.":"기록 확인 중";
+  nodes.push(node);
+ }
+ for(const e of events.slice(0,3)){
+  const node=document.createElement("span"),time=document.createElement("span"),name=document.createElement("b");
+  time.className="eventTime";
+  time.textContent=e.first_seen?clock(e.first_seen):"";
+  name.textContent=incident(e);
+  node.append(time,name," · "+fmt(e.station_m)+" m");
+  nodes.push(node);
+ }
+ $("events").replaceChildren(...nodes);
+ redraw();
+}
+let eventVersion=0;
+async function refreshEvents(){
+ const version=++eventVersion;
+ if(!run)return;
+ try{
+  const data=await request("/events.json",1800);
+  if(version!==eventVersion)return;
+  events=data.events.filter(e=>e.run===run);
+  eventRead=true;displayEvents();
+ }catch{
+  if(version===eventVersion)set("eventCount","갱신 지연");
+ }
+}
+function displayTelemetry(t){
+ telemetry=t;
+ set("speed",fmt(t?.speed_kmh));set("command",fmt(t?.cmd_kmh));
+ set("steering",t?fmt(t.steer_deg)+"°":"—");
+ set("light",t?signals[t.light]||t.light||"미확인":"—");
+ $("lamp").dataset.color=t?.light||"";
+ set("mode",t?modes[t.mode]||t.mode||"—":"—");
+ $("mode").title=t?.mode||"";
+ set("distance",t?fmt(t.distance_m)+" m":"—");
+ $("progress").firstElementChild.style.width=t && route?.length_m?Math.min(100,Math.max(0,100*t.distance_m/route.length_m))+"%":"0";
+ set("timer",elapsed(t?.elapsed_s));
+ set("position",t?fmt(t.x)+", "+fmt(t.y)+" m":"");
+ $("follow").disabled=!t;
+ $("alert").hidden=!t?.alert;
+ if(t?.alert)set("alert",incident(t.alert)+(finite(t.gap_m)?" · "+fmt(t.gap_m)+" m":""));
+ if(!t && following){reset();autoFollow=true;}
+ if(t && autoFollow)followVehicle();
+ redraw();
+}
+function clearFrames(){
+ seq="";cameraAt=-Infinity;frames=[];
+ for(const id of channels)$(id).querySelector("img")?.remove();
+ set("people","—");set("confirmed","—");
+}
+function health(kind){
+ state=kind;
+ set("health",states[kind]||"연결 중");
+ $("health").dataset.kind=kind==="live"?"live":["offline","stale"].includes(kind)?"error":"";
+ if(kind!=="live"){
+  if(telemetry)displayTelemetry(null);
+  if(seq)clearFrames();
+  set("age","");
+ }
+}
+function monitor(){
+ const now=performance.now();
+ if(state==="live" && now-startedAt>=940)health("stale");
+ if(now-feedAt>950 && feedAt!==-Infinity)health("offline");
+ if(state==="live")set("age","위치 수신 후 "+Math.max(0,Math.round(now-startedAt))+" ms");
+ if(seq && now-cameraAt>=940)clearFrames();
+ const status=$("cameraInfo");
+ if(seq){
+  frames=frames.filter(t=>now-t<2000);
+  const fps=frames.length>1?fmt((frames.length-1)*1000/(frames.at(-1)-frames[0])):"—";
+  set("cameraInfo",fps+" FPS  ·  수신 후 "+Math.round(now-cameraAt)+" ms");
+  status.dataset.kind="";
+ }else{
+  const late=["offline","stale","live"].includes(state);
+  set("cameraInfo",late?"영상 수신 지연":"영상 대기");status.dataset.kind=late?"error":"";
+  set("frontState",late?"전방 영상 연결 확인 중":"전방 영상 대기");
+  set("hint",late?"최근 영상이 도착하면 자동으로 표시됩니다.":"순찰을 시작하면 영상과 위치가 연결됩니다.");
+ }
+}
+async function renderCamera(c,at){
+ if(!c||!c.seq||!finite(c.age_ms)||performance.now()-at+c.age_ms>=940){
+  if(seq)clearFrames();
+  return;
+ }
+ if(c.seq===seq || !c.front)return;
+ const images=await Promise.all(channels.map(async id=>{
+  if(!c[id])return null;
+  const img=new Image();
+  img.alt=({front:"전방 인식 영상",left:"좌측 영상",right:"우측 영상"})[id];
+  img.src="data:image/jpeg;base64,"+c[id];
+  try{await img.decode();return img;}catch{return null;}
+ }));
+ if(!images[0] || state!=="live" || performance.now()-at+c.age_ms>=940)return;
+ for(const [i,id] of channels.entries()){
+  $(id).querySelector("img")?.remove();
+  if(images[i])$(id).prepend(images[i]);
+ }
+ cameraAt=at-c.age_ms;seq=c.seq;frames.push(performance.now());
+ set("confirmed",c.confirmed??"—");
+ set("people",finite(c.people)?c.people+"명":"—");
+}
+async function poll(){
+ const at=performance.now();
+ try{
+  const data=await request("/live.json?after="+encodeURIComponent(seq),870);
+  if(data.run!==run){
+   run=data.run;clearFrames();displayTelemetry(null);autoFollow=true;events=[];eventRead=false;
+   displayEvents();refreshEvents();loadMap();
+  }
+  set("seed",data.seed!=null?"시드 "+data.seed:"");
+  $("seed").title=run||"";
+  feedAt=at;
+  if(data.state==="live" && data.telemetry && finite(data.telemetry.age_ms)){
+   startedAt=at-data.telemetry.age_ms;
+   if(performance.now()-startedAt<940){
+    health("live");displayTelemetry(data.telemetry);
+    await renderCamera(data.camera,at);
+   }else health("stale");
+  }else health(data.state==="live"?"stale":data.state);
+ }catch{health("offline");}
+ finally{
+  monitor();
+  const wait=document.hidden?500:state==="live"?80:300;
+  setTimeout(poll,Math.max(10,wait-(performance.now()-at)));
+ }
+}
+$("fullscreen").onclick=async()=>{
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
+ catch{$("fullscreen").hidden=true;}
+};
+if(!document.fullscreenEnabled)$("fullscreen").hidden=true;
+document.addEventListener("visibilitychange",monitor);
+loadMap();poll();
+setInterval(monitor,55);setInterval(refreshEvents,2000);
+</script>
+</body>
+</html>

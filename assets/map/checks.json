@@ -1,0 +1,38 @@
+{
+  "new_grid": {
+    "sha256": "079d5b18524dd699fff756fefa9c4f7ba148407dbc78ae308d162b3c2be61911",
+    "origin_m": [
+      -7.625,
+      -176.375
+    ],
+    "resolution_m": 0.125,
+    "start_xy_yaw_rad": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "static": {
+    "samples": 58447,
+    "required_margin_m": 0.0,
+    "body_overlap": 0,
+    "targets": 18,
+    "length_m": 2879.4164694010815,
+    "max_steering_deg": 31.113301999660727
+  },
+  "hashes": {
+    "boundaries.npy": "77b3338b2f9f05e3f55e6fb7f36bab619ae3c507d5d49fde09631bf59400f300",
+    "course.csv": "be5e6a3db11f618ab6b356e4ea72ec08a2cf31888e48bfd3aa931e63e9551ed5",
+    "drive.npy": "15ec7c7737b9bf220f4b10d8a29bd63953967eb9559de2e1b3a03138f965e155",
+    "lap.json": "13b73bcec79e147e432a71b1c0b84807ad5dbd15b6abde1ec7976dc115130194",
+    "patrol_course.pgm": "946230dc89f82a13d20f37431a6b2175877a1279911107a7f7be81fe734ab190",
+    "reference.npz": "0675e7349e3233091cc713c585ac2965a29a0358fc7949b0293900629a523c71",
+    "waypoints.json": "5034dfe99123a8e98509ca691fa7ddec73280f1348c32ec0128d345cdcaff55e"
+  },
+  "models": {
+    "mission_objects.pt": "83143fe80371ea74f1f01ea18bba548a8d9115d6ac2f97dc871d26c3264ba92e",
+    "person.pt": "442f047d1ed725bf5c8c444e0617d8aa6531171638ffb36fe31d3b6795924839",
+    "traffic_light.pt": "d79f274f4942e2d35c97a81fa9b1f3d029f25eb9bb8512b50df7efc813b637a5",
+    "yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+  }
+}
