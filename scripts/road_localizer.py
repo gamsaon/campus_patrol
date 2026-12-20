@@ -102,6 +102,7 @@ class VisualMap:
         self.matched = None
         self.reference_rank = 0
         self.recoveries = self.lateral_steps = 0
+        self.early_pairs = self.wide_probes = 0
         self.contrast_matches = 0
         self.paired_matches = self.normalized_matches = self.depth_supported = 0
         self.metric_candidate = None
@@ -157,21 +158,37 @@ class VisualMap:
             # One control period for recent matches. Permit more work during
             # sustained loss, below the 95 ms camera submission interval.
             self.deadline = monotonic() + (.040 if recent_fix else .070)
+        elif neighbors > 1:
+            # The first retry still uses RGB. Do not block a second control
+            # period while waiting for the matching depth exposure.
+            self.deadline = monotonic() + .040
         for rank, (distance, index) in enumerate(
             zip(distances, indices), 1
         ):
             if distance > 6.0 or (rank > 1 and self._out_of_time()):
                 break
-            if masked and rank == 2 and distances[0] <= 2.5:
-                # Fast retry at the same pose before searching other positions.
-                # Keep both the forward/back check and independent-view test.
-                solution = self._pair(normalize_patch(gray), pos, rpy, C, off, yaw,
+            if rank == 2 and distances[0] <= 2.5:
+                # Try lighting-invariant tracks as soon as neighbour search
+                # starts. Without synchronized depth, two views must agree.
+                normalized = normalize_patch(gray)
+                solution = self._pair(normalized, pos, rpy, C, off, yaw,
                                       distances, indices, normalized=True)
                 if solution is not None:
                     self.normalized_matches += 1
+                    self.early_pairs += int(not masked)
                     return solution
                 if self._out_of_time():
                     break
+                # Reserve one in four depth retries for a displaced view.
+                # Do this before the full search spends the frame budget.
+                if masked and not recent_fix and self.masked_frames % 4 == 2:
+                    self.wide_probes += 1
+                    shift = self._lateral(normalized, pos, rpy, C, off, yaw,
+                                          self.v[nearest, 4], wide=True)
+                    if shift is not None:
+                        return shift
+                    if self._out_of_time():
+                        break
             if rank > 1 and (
                 abs(self.v[index, 4] - self.v[nearest, 4]) > 4.5
                 or cos(yaw - self.v[index, 3]) < 0.65
@@ -220,7 +237,7 @@ class VisualMap:
                 # Ordinary matching and the paired alternatives take precedence.
                 solution, self.stats, self.matched, self.reference_rank = self.metric_candidate
                 self.depth_supported += 1
-            if (solution is None and masked and not recent_fix and self.masked_frames % 4
+            if (solution is None and masked and not recent_fix and self.masked_frames % 4 in (1, 3)
                     and not self._out_of_time()):
                 solution = self._lateral(contrast, pos, rpy, C, off, yaw, self.v[nearest, 4])
         return solution
@@ -257,7 +274,7 @@ class VisualMap:
         self.paired_matches += 1
         return corr
 
-    def _lateral(self, contrast, pos, rpy, C, off, yaw, station):
+    def _lateral(self, contrast, pos, rpy, C, off, yaw, station, *, wide=False):
         """Probe either side of a lost pose without resetting any watchdog.
 
         On a feature-poor bend the same long stripe can slide along itself.
@@ -268,7 +285,8 @@ class VisualMap:
         tangent = np.array([cos(yaw), sin(yaw)])
         normal = np.array([-tangent[1], tangent[0]])
         views = []
-        for offset in (-.55, .55):
+        span = .95 if wide else .55
+        for offset in (-span, span):
             trial = pos + offset*normal
             distances, indices = self.tree.query([*trial, *(3.*tangent)], k=4)
             for distance, index in zip(distances, indices):
@@ -280,7 +298,7 @@ class VisualMap:
                         or abs(self.v[index, 4]-station) > 4.5):
                     continue
                 corr = self._solve(contrast, trial, rpy, C, off, yaw, int(index),
-                                   contrast=True, bidirectional=True)
+                                   contrast="patch" if wide else True, bidirectional=True)
                 if corr is None or self.stats[0] < 12:
                     continue
                 across = float(corr @ normal)
@@ -291,7 +309,7 @@ class VisualMap:
         if self._out_of_time() or not views or np.ptp([v[0] for v in views]) > .15:
             return None
         if (np.ptp([v[1][3] for v in views]) < .50 and
-                not any(v[1][0] >= 24 and v[2] for v in views)):
+                (wide or not any(v[1][0] >= 24 and v[2] for v in views))):
             return None
         shift = normal*float(np.median([v[0] for v in views]))
         best = max(views, key=lambda v: v[1][0])[1]

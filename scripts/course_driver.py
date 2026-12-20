@@ -206,6 +206,8 @@ class CourseDriver(Node):
         self.last_match = 0.0
         self.last_fix = 0.0
         self.last_fix_m = 0.0
+        self.lateral_sample = None
+        self.lateral_assists = 0
         self.file = (DIR / "drive.csv").open("x", buffering=1)
         self.log = csv.writer(self.file)
         self.log.writerow(
@@ -426,6 +428,21 @@ class CourseDriver(Node):
             # walking speed. Bound accepted fixes by measured travel while
             # leaving rank-zero search steps independent.
             along_limit = min(along_limit, .02 * max(0., self.distance - self.last_fix_m))
+        # A slow turn can leave several independent views reporting the
+        # same lateral error. Reuse the existing high-speed step ceiling
+        # only with consistent, separated observations while moving.
+        if self.landmarks.reference_rank > 0:
+            previous = self.lateral_sample
+            self.lateral_sample = None
+            if abs(e) > .42 and abs(self.speed) > .5 and self.landmarks.stats[0] >= 8:
+                ref = self.landmarks.stats[3]
+                if previous is not None:
+                    distance, station, offset, angle = previous
+                    if (.5 <= self.distance-distance <= 9. and abs(ref-station) >= .5
+                            and abs(wrap(H[2]-angle)) < .35 and abs(e-offset) <= .15):
+                        limit = .055
+                        self.lateral_assists += 1
+                self.lateral_sample = (self.distance, ref, e, H[2])
         u = np.clip(0.24 * (corr @ forward), -along_limit, along_limit) * forward
         u += np.clip((0.15 + 0.19 * blend) * quality * e, -limit, limit) * lateral
         if self.restart:
@@ -858,6 +875,9 @@ def main():
                 data["depth_supported"] = driver.landmarks.depth_supported
                 data["deferred_searches"] = driver.landmarks.deferred_frames
                 data["lateral_hypotheses"] = driver.landmarks.lateral_steps
+                data["early_pairs"] = driver.landmarks.early_pairs
+                data["wide_probes"] = driver.landmarks.wide_probes
+                data["lateral_assists"] = driver.lateral_assists
                 data["landmark_corrections"] = driver.signal_landmark.count
                 data["landmark_net_m"] = driver.signal_landmark.total
                 data["obstacle_holds"] = driver.obstacle_stop.stops
