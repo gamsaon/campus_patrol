@@ -16,7 +16,7 @@ from motion_watch import MotionWatch, STILL_REASON
 from patrol_limits import REACQUIRE_M, SPEED_LIMIT_KMH
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from road_localizer import VisualMap, lamp
 from scipy.ndimage import maximum_filter1d
 from sensor_msgs.msg import Image, Imu
@@ -266,6 +266,7 @@ class CourseDriver(Node):
             ]
         )
         self.publisher = self.create_publisher(AckermannDrive, "/cmd_ackermann", 1)
+        camera_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         for cls, name, f in [
             (Imu, "/imu/data", self.imu),
             (Odometry, "/odom", self.odom),
@@ -273,7 +274,7 @@ class CourseDriver(Node):
         ]:
             # The AvSim bridge publishes reliable RGB. Keep only its newest frame.
             self.create_subscription(
-                cls, name, f, 1 if cls is Image else qos_profile_sensor_data
+                cls, name, f, camera_qos if cls is Image else qos_profile_sensor_data
             )
         self.create_timer(0.04, self.step)
 

@@ -219,6 +219,9 @@ class PatrolDepth:
     """One in-flight perception batch. The steering timer never waits on OpenCV or disk."""
     def __init__(self, node, trial, *, record=True):
         from sensor_msgs.msg import CameraInfo, Image
+        from rclpy.qos import QoSProfile, ReliabilityPolicy
+        # One DDS sample per topic. PairBuffer separately matches identical time stamps.
+        camera_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.buffer = PairBuffer(require_depth=os.environ.get("WS5_OBSTACLES") == "1")
         self.judge = DepthJudge()
         self.work = ThreadPoolExecutor(max_workers=1)
@@ -250,7 +253,7 @@ class PatrolDepth:
                                      ("depth", Image, "depth/image_raw")):
                 node.create_subscription(cls, prefix + topic,
                     lambda msg, v=view, k=kind: self.buffer.add(v, k, msg, time.monotonic()),
-                    3 if self.buffer.require_depth else 1)
+                    camera_qos)
 
     def process(self, batch, poses):
         output = {}
