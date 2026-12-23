@@ -1,19 +1,89 @@
 """WS5 pedestrian warning. Reads observations and yield decisions only."""
 from datetime import datetime, timezone
+from functools import lru_cache
 import json
 from math import cos, sin
 from time import monotonic
 
 import numpy as np
+import cv2
 
 from patrol_limits import ALERT_COOLDOWN_S, ALERT_HOLD_S, GRID_TIMEOUT_S, SUDDEN_HINT_MAX_S
+from vision_lab.perception_geometry import CameraModel, _crosswalk_grid
 
 
 def seen_at():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def crossing_zone(surface, band, walk, track, route, index, rear):
+class SurveyRoad:
+    """Read the road under an occluded pedestrian from our localization survey."""
+    def __init__(self, landmarks):
+        self.data = landmarks.data
+        self.poses = landmarks.v[:, 1:4]
+        self.c = np.cos(self.poses[:, 2])
+        self.s = np.sin(self.poses[:, 2])
+        camera = CameraModel(320., 320., 320., 240., 640, 480, 1.525, np.deg2rad(5), 1.4)
+        self.distances, self.u, self.v = _crosswalk_grid(camera)
+
+    @lru_cache(maxsize=32)
+    def patch(self, i):
+        lo, hi = self.data["idx"][i:i+2, 1]
+        image = cv2.imdecode(self.data["images"][lo:hi], cv2.IMREAD_GRAYSCALE)
+        if image is None or image.shape != (480, 640):
+            return None
+        return cv2.remap(image, self.u, self.v, cv2.INTER_LINEAR)
+
+    @lru_cache(maxsize=64)
+    def zone(self, x, y, yaw):
+        # Compare the same point on the lane in distinct approach images.
+        dx, dy = x-self.poses[:, 0], y-self.poses[:, 1]
+        forward = dx*self.c + dy*self.s - 1.25
+        side = dy*self.c - dx*self.s
+        ids = np.flatnonzero((forward >= 4.) & (forward <= 14.) & (abs(side) <= 1.)
+                             & (np.cos(self.poses[:, 2]-yaw) > .97))
+        if len(ids) < 3:
+            return "unknown"
+        # Bound the work on the control callback, even near long stops.
+        ids = ids[np.argsort(forward[ids])]
+        ids = np.unique(ids[np.linspace(0, len(ids)-1, min(5, len(ids)), dtype=int)])
+        marked = plain = 0
+        for i in ids:
+            patch = self.patch(int(i))
+            if patch is None:
+                continue
+            rows = patch[abs(self.distances-forward[i]) <= 1.]
+            base = np.partition(rows, 18, axis=1)[:, 18].astype(np.int16)
+            bright = rows > np.clip(base[:, None]+32, 55, 175)
+            # Require two parallel painted stripes in several adjacent rows.
+            striped = 0
+            for row in bright:
+                edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
+                a, b = edges[::2], edges[1::2]
+                widths = (b-a)*.05
+                centres = (a+b)[(widths >= .22) & (widths <= .75)]*.025
+                gaps = np.diff(centres)
+                striped += int(np.any((gaps >= .68) & (gaps <= 1.29)))
+            centre = rows[:, 17:56]
+            if striped >= 4:
+                marked += 1
+            elif (not striped and ((centre >= 32) & (centre <= 158)).mean() >= .85
+                  and bright[:, 17:56].mean() < .06):
+                plain += 1
+        if marked >= 2:
+            return "marked"
+        return "plain" if not marked and plain >= 3 and plain >= .75*len(ids) else "unknown"
+
+    def at(self, route, station):
+        # station is the rear-axle drive index in metres at bumper contact.
+        if not route[0, 0] <= station <= route[-1, 0]:
+            return "unknown"
+        k = min(len(route)-1, np.searchsorted(route[:, 0], round(station*2)/2))
+        x, y, yaw = route[k, 1:4]
+        return self.zone(x+3.30*cos(yaw), y+3.30*sin(yaw), yaw)
+
+
+def crossing_zone(surface, band, walk, track, route, index, rear, survey=None):
     """Classify pavement at the measured pedestrian, not the whole slowdown area."""
     _, station, side, _ = track[-1]
     k = min(len(route)-1, max(index, int(np.searchsorted(route[:, 0], station))))
@@ -29,9 +99,14 @@ def crossing_zone(surface, band, walk, track, route, index, rear):
         return "unknown"
     if band and band[0]-1. <= forward <= band[1]+1.:
         return "marked"
+    reference = survey.at(route, station) if survey is not None else "unknown"
+    if reference == "marked":
+        return "marked"
     # Do not infer a violation from an occluded or partially visible stripe.
     if walk.start is not None and walk.start-2.5 <= station <= walk.end:
-        return "unknown"
+        return "near_marking"
+    if reference == "plain":
+        return "plain"
     if not surface or "plain" not in surface:
         return "unknown"
     rows = surface["plain"][abs(surface["forward"]-forward) <= 1.]
@@ -57,7 +132,7 @@ class PedestrianAlert:
     def _reset(self):
         self.track = self.yolo = self.since = None
         self.photos = self.plain = 0
-        self.entered = self.marked = self.active = self.sudden = False
+        self.entered = self.marked = self.near_marking = self.active = self.sudden = False
         self.record = None
 
     def clear(self, now, reason):
@@ -102,15 +177,24 @@ class PedestrianAlert:
         if rapid or (moving and abs(y0) >= .55 and (y-y0)*y0 < 0):
             self.entered = True
         self.marked |= zone == "marked"
+        self.near_marking |= zone == "near_marking"
         self.plain = self.plain+1 if zone == "plain" else 0
         if not self.entered:
             return None
+        # Confirmed lateral entry and positive pavement evidence can open a
+        # report before the usual brake timer. A lone sudden sighting cannot.
+        outside = (not self.marked and not self.near_marking and
+                   self.plain >= 3 and self.photos >= 2)
         if braking:
             if self.since is None:
                 self.since = stamp
         else:
             self.since = None
-            if self.active and not (rapid or self.sudden):
+            # Send one correction under the same event ID if paint becomes
+            # visible just as braking ends. The journal ignores clear packets.
+            correcting = (self.marked and self.record is not None and
+                          self.record["context"] == "possible_jaywalk")
+            if self.active and not (rapid or self.sudden or outside or correcting):
                 return self.clear(now, "brake_ended")
         # The selected emergency crossing and its alert use the same grid.
         # Do not wait for an acknowledgement from the next control tick.
@@ -119,11 +203,11 @@ class PedestrianAlert:
         if not self.record:
             self.event += 1
         self.sudden |= rapid
-        if self.sudden or (self.since is not None and (stamp-self.since)*1e-9 >= ALERT_HOLD_S):
+        if outside or self.sudden or (self.since is not None and (stamp-self.since)*1e-9 >= ALERT_HOLD_S):
             self.active = True
         # Normal crossing and uncertain pavement can still present danger.
         context = ("crosswalk" if self.marked else
-                   "possible_jaywalk" if self.plain >= 3 else "unknown")
+                   "possible_jaywalk" if outside else "unknown")
         self.record = dict(event=self.event, state="active" if self.active else "watch",
                            context=context, sudden=self.sudden, seen_at=seen_at(),
                            stamp_ns=int(stamp), monotonic=now,
@@ -140,6 +224,8 @@ class WarningOutput:
         self.message = String
         self.publisher = node.create_publisher(String, "/ws5_view/patrol_alert", 1)
         self.logic = PedestrianAlert()
+        # The driver constructs PatrolDepth before loading its VisualMap.
+        self.survey = None
         self.file = None
         self.node = node
         try:
@@ -171,9 +257,11 @@ class WarningOutput:
         braking = False
         if target:
             track = target[0]
+            if self.survey is None and getattr(self.node, "landmarks", None) is not None:
+                self.survey = SurveyRoad(self.node.landmarks)
             if sudden and track is not self.logic.track and self.logic.record:
                 self.write(self.logic.clear(monotonic(), "new_track"))
-            zone = crossing_zone(surface, band, walk, track, route, index, rear)
+            zone = crossing_zone(surface, band, walk, track, route, index, rear, self.survey)
             braking = yielding_to(self.node.obstacle_stop, track[-1][1])
         self.write(self.logic.update(stamp, monotonic(), station, target, hint_stamp, zone, braking,
                                      sudden=sudden))

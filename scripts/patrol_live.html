@@ -74,6 +74,9 @@ figure:has(img) .placeholder{display:none}
 #brakeKey i{background:#b53b54;border-radius:1px}
 #peopleCount{margin-left:auto}
 #alert{position:absolute;top:15%;padding:7px 14px;color:#fff;background:#b63e16;border:2px solid white;border-radius:8px;font-size:1.2rem;font-weight:bold;box-shadow:0 4px 16px #0004}
+#alert[data-context="possible_jaywalk"]{background:#ae1938}
+#jaywalkLink{display:inline-block;padding:5px 10px;border-radius:7px;background:#a81737;color:white;text-decoration:none;white-space:nowrap;font-weight:700}
+.events .jaywalk{color:#aa1535}
 #map{position:relative;flex:1;min-height:0;background:#f4f8fa;overflow:hidden}
 #track{display:block;position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
 #track:active{cursor:grabbing}
@@ -176,7 +179,9 @@ footer h2{font-size:1.02rem}
   </section>
  </div>
  <footer class="box">
-  <h2>이번 순찰 사건<span id="eventCount"></span></h2><div id="events" class="events"><span class="empty">주행을 기다리고 있습니다.</span></div>
+  <h2>이번 순찰 사건<span id="eventCount"></span></h2>
+  <a id="jaywalkLink" href="/#possible_jaywalk" target="_blank" rel="noopener" hidden></a>
+  <div id="events" class="events"><span class="empty">주행을 기다리고 있습니다.</span></div>
   <span id="elapsed"><small>주행 시간</small><span id="timer">—</span></span>
  </footer>
 </main>
@@ -255,7 +260,8 @@ function draw(){
  ctx.lineWidth=3;ctx.strokeStyle="white";ctx.strokeText("정문",gateX,gateY+26);ctx.fillText("정문",gateX,gateY+26);
  for(const e of events)if(finite(e.x_m)&&finite(e.y_m)){
   const brake=e.kind==="lead_brake";
-  dot(x+e.x_m*scale,y-e.y_m*scale,brake?"#b53b54":"#e37b21",6,brake);
+  const outside=e.context==="possible_jaywalk";
+  dot(x+e.x_m*scale,y-e.y_m*scale,outside?"#ae1938":brake?"#b53b54":"#e37b21",outside?8:6,brake);
  }
  if(telemetry){
   const t=telemetry, u=x+t.x*scale, v=y-t.y*scale;
@@ -357,11 +363,15 @@ const states={idle:"주행 대기",starting:"센서 준비 중",live:"실시간"
 function incident(e){
  if(e.kind==="cone")return "라바콘";
  if(e.kind==="lead_brake")return "앞차 급정거 의심";
+ if(e.context==="possible_jaywalk")return e.sudden?"무단횡단 의심 · 돌발":"무단횡단 의심";
  if(e.sudden)return "돌발 보행자";
- return ({possible_jaywalk:"무단횡단 의심",crosswalk:"횡단보도 위험"})[e.context]||"보행자 위험";
+ return e.context==="crosswalk"?"횡단보도 위험":"보행자 위험";
 }
 function displayEvents(){
  set("eventCount",eventRead && run?events.length+"건":"");
+ const outside=events.filter(e=>e.context==="possible_jaywalk");
+ $("jaywalkLink").hidden=!outside.length;
+ if(outside.length)set("jaywalkLink","무단횡단 의심 "+outside.length+"건 · 이력 보기 ↗");
  $("brakeKey").hidden=!events.some(e=>e.kind==="lead_brake");
  const nodes=[];
  if(!events.length){
@@ -375,6 +385,7 @@ function displayEvents(){
   time.className="eventTime";
   time.textContent=e.first_seen?clock(e.first_seen):"";
   name.textContent=incident(e);
+  if(e.context==="possible_jaywalk")name.className="jaywalk";
   node.append(time,name," · "+fmt(e.station_m)+" m");
   nodes.push(node);
  }
@@ -408,6 +419,7 @@ function displayTelemetry(t){
  set("position",t?fmt(t.x)+", "+fmt(t.y)+" m":"");
  $("follow").disabled=!t;
  $("alert").hidden=!t?.alert;
+ $("alert").dataset.context=t?.alert?.context||"";
  if(t?.alert)set("alert",incident(t.alert)+(finite(t.gap_m)?" · "+fmt(t.gap_m)+" m":""));
  if(!t && following){reset();autoFollow=true;}
  if(t && autoFollow)followVehicle();

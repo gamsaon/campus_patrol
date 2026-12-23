@@ -75,6 +75,11 @@ small,.muted,dt{font-size:13px;color:var(--muted)}
 .key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pin);margin-right:6px}
 .key .route::before{background:#007b73;width:20px;height:4px;vertical-align:middle}
 .marker[data-kind="pedestrian"] i{border-radius:4px;transform:rotate(45deg)}
+.marker[data-context="possible_jaywalk"][data-state="0"] i{background:#ae1938;outline:2px solid #ae1938}
+.item[data-context="possible_jaywalk"] b,#chosen[data-context="possible_jaywalk"]{color:#a21433}
+#jaywalkNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;background:#fff0f2;color:#991732;font-size:14px;font-weight:700;border-bottom:1px solid #f2c0ca}
+#jaywalkNotice[hidden]{display:none}
+#showJaywalk{padding:4px 9px;color:#92102e;border-color:#d994a2;font-size:13px;white-space:nowrap}
 .marker[data-kind="lead_brake"] i{border-radius:2px}
 #markers.dense .marker:not(:hover):not(:focus):not([aria-pressed=true]) span{display:none}
 #count{color:var(--teal);margin-left:8px}
@@ -206,6 +211,10 @@ dd{font-weight:600;font-size:14px;overflow-wrap:anywhere}
       <h2>사건 이력<span id="count"></span></h2>
       <span class="muted" id="pending"></span>
     </div>
+    <div id="jaywalkNotice" hidden>
+      <span id="jaywalkLabel" role="status"></span>
+      <button id="showJaywalk" type="button">사건 확인</button>
+    </div>
     <div id="list"></div>
     <div id="detail" hidden>
       <div class="row"><h3 id="chosen"></h3><span id="badge" class="badge"></span></div>
@@ -275,6 +284,7 @@ const ref = e => (byRun.get(e.run)?.number??"–")+"회차 · "+e.id;
 const contexts = {possible_jaywalk:"무단횡단 의심",crosswalk:"횡단보도 위험",unknown:"보행자 위험"};
 const eventName = e => e.kind==="cone" ? "라바콘" :
     e.kind==="lead_brake" ? "앞차 급정거 의심" :
+    e.context==="possible_jaywalk" ? contexts[e.context] :
     e.sudden ? "돌발 보행자" : contexts[e.context] || "보행자 위험";
 
 function visible() {
@@ -435,7 +445,9 @@ function details() {
   $("detail").hidden=!e;
   if (!e) return;
   const run=byRun.get(e.run);
-  const context=e.kind==="pedestrian" && e.sudden && e.context!=="unknown" ? contexts[e.context] : "";
+  const context=e.kind==="pedestrian" && e.sudden && e.context!=="unknown" ?
+    (e.context==="possible_jaywalk"?"돌발 보행자":contexts[e.context]) : "";
+  $("chosen").dataset.context=e.context||"";
   $("chosen").textContent=[eventName(e),context,e.id].filter(Boolean).join(" · ");
   $("origin").textContent=label(run)+(run?" · "+run.state:"");
   $("origin").title=e.run;
@@ -515,6 +527,17 @@ function rowFor(key) {
 function render() {
   runInfo();
   const shown=visible();
+  const pending=shown.filter(e=>e.context==="possible_jaywalk" && e.status==="접수");
+  $("jaywalkNotice").hidden=!pending.length;
+  if (pending.length) {
+    const text="무단횡단 의심 "+pending.length+"건 · 확인 필요";
+    if ($("jaywalkLabel").textContent!==text) $("jaywalkLabel").textContent=text;
+    $("showJaywalk").onclick=()=>{
+      const key=pending[0].key;
+      focusEvent(key,false);
+      rows.get(key).item.scrollIntoView({block:"nearest"});
+    };
+  }
   $("count").textContent=(shown.length===incidents.length?"":shown.length+" / ")+incidents.length+"건";
   $("pending").textContent="접수 "+shown.filter(e=>e.status==="접수").length+"건 · 최근순";
   $("markers").classList.toggle("dense",shown.length>9);
@@ -540,6 +563,7 @@ function render() {
       el.dataset.id=e.id;
       el.dataset.key=e.key;
       el.dataset.kind=e.kind;
+      el.dataset.context=e.context||"";
       el.dataset.run=e.run;
     }
     code.textContent=ref(e);
